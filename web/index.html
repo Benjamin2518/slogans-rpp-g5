@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slogans en RPP en tiempo real – Grupo 5</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#1b2130; --mut:#667085; --line:#e3e6eb; --acc:#2952cc; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#111827; color:#fff; padding:14px 24px; display:flex; flex-wrap:wrap; gap:10px 28px; align-items:center; }
+  header h1 { font-size:18px; margin:0; font-weight:650; }
+  header .sub { color:#aab2c0; font-size:13px; }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:20px; background:#1f2937; font-size:13px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#9ca3af; }
+  .dot.live { background:#22c55e; box-shadow:0 0 0 3px rgba(34,197,94,.25); }
+  .dot.warn { background:#f59e0b; }
+  main { max-width:1280px; margin:18px auto 40px; padding:0 18px; display:grid; gap:16px;
+         grid-template-columns: 1fr 1fr 1fr; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  .card h2 { font-size:14px; margin:0 0 10px; color:var(--mut); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  .span2 { grid-column: span 2; } .span3 { grid-column: span 3; }
+  audio { width:100%; margin-top:4px; }
+  .note { color:var(--mut); font-size:12.5px; margin-top:8px; }
+  .now { display:flex; align-items:center; gap:14px; }
+  .swatch { width:46px; height:46px; border-radius:8px; flex:none; }
+  .now .cls { font-size:22px; font-weight:700; }
+  .bar { height:8px; background:var(--line); border-radius:4px; overflow:hidden; margin-top:6px; }
+  .bar > div { height:100%; background:var(--acc); }
+  .top3 { font-size:12.5px; color:var(--mut); margin-top:8px; }
+  .kpis { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+  .kpi b { display:block; font-size:20px; }
+  .kpi span { color:var(--mut); font-size:12px; }
+  #tl { width:100%; height:110px; display:block; cursor:crosshair; }
+  .legend { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12px; margin-top:10px; color:#344054; }
+  .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:5px; vertical-align:-2px; }
+  #tip { position:fixed; pointer-events:none; background:#111827; color:#fff; font-size:12px; padding:6px 9px;
+         border-radius:6px; display:none; z-index:10; white-space:nowrap; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--mut); font-weight:600; font-size:12px; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  .live-tag { color:#16a34a; font-weight:600; font-size:11px; }
+  .chartbox { position:relative; height:300px; }
+  .scroll { max-height:330px; overflow:auto; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } .span2,.span3 { grid-column:auto; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Detección de slogans en RPP en tiempo real</h1>
+    <div class="sub">Analítica de Datos · Examen final · Grupo 5 · MLP sobre bloques de 2 s (librosa)</div>
+  </div>
+  <span class="pill"><span class="dot" id="dot"></span><span id="status">conectando…</span></span>
+  <span class="pill" id="clock">--:--:--</span>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Radio RPP en vivo</h2>
+    <audio id="radio" controls preload="none"></audio>
+    <div class="note">Fuente: <span id="src"></span>. El audio del navegador y el del servidor
+      pueden tener unos segundos de desfase.</div>
+  </section>
+
+  <section class="card">
+    <h2>Ahora (última ventana de 2 s)</h2>
+    <div class="now">
+      <div class="swatch" id="nowSw"></div>
+      <div style="flex:1">
+        <div class="cls" id="nowCls">—</div>
+        <div class="bar"><div id="nowBar" style="width:0"></div></div>
+        <div class="top3" id="nowTop"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Sistema</h2>
+    <div class="kpis">
+      <div class="kpi"><b id="kWin">0</b><span>ventanas analizadas</span></div>
+      <div class="kpi"><b id="kEv">0</b><span>apariciones detectadas</span></div>
+      <div class="kpi"><b id="kUp">0 min</b><span>tiempo en línea</span></div>
+      <div class="kpi"><b id="kMs">–</b><span>ms por ventana</span></div>
+    </div>
+  </section>
+
+  <section class="card span3">
+    <h2>Línea de tiempo · últimos <select id="mins"><option>5</option><option selected>10</option><option>30</option><option>60</option></select> minutos (cada celda = 1 s)</h2>
+    <canvas id="tl"></canvas>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section class="card span2">
+    <h2>Estadísticas por slogan (desde el inicio)</h2>
+    <div class="chartbox"><canvas id="chart"></canvas></div>
+  </section>
+
+  <section class="card">
+    <h2>Resumen</h2>
+    <table id="stats"><thead><tr><th>Slogan</th><th class="num">Veces</th><th class="num">Tiempo</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section class="card span3">
+    <h2>Apariciones detectadas (más recientes primero)</h2>
+    <div class="scroll">
+      <table id="evs"><thead><tr><th>Slogan</th><th>Inicio</th><th>Fin</th><th class="num">Duración</th><th class="num">Prob. media</th><th class="num">Ventanas</th><th>Audio (para verificar)</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div class="note">Regla: una ventana cuenta como slogan si su probabilidad es ≥ <span id="th"></span> y
+      la ventana de los 2 s anteriores dio el mismo slogan. Las ventanas seguidas del mismo slogan forman una aparición.
+      <a href="api/apariciones.csv">Descargar historial CSV</a></div>
+  </section>
+</main>
+<div id="tip"></div>
+
+<script>
+const COLORS = { S01:'#1f77b4', S02:'#ff7f0e', S03:'#2ca02c', S04:'#d62728', S05:'#9467bd',
+                 S06:'#8c564b', S07:'#e377c2', S08:'#7f7f7f', S09:'#bcbd22', S10:'#17becf', OTROS:'#e5e7eb' };
+const light = (hex, a) => hex + Math.round(a * 255).toString(16).padStart(2, '0');
+let NAMES = {}, windows = [], lastId = 0, chart = null, serverOffset = 0, hop = 1;
+const fmtT = s => { s = Math.round(s); const m = Math.floor(s / 60), r = s % 60; return m + ':' + String(r).padStart(2, '0'); };
+const label = c => c === 'OTROS' ? 'OTROS' : `${c} ${NAMES[c] || ''}`;
+const hhmmss = t => new Date(t * 1000).toLocaleTimeString('es-PE', { hour12: false });
+
+async function poll() {
+  try {
+    const mins = +document.getElementById('mins').value;
+    const r = await fetch(`api/state?since=${lastId}&minutes=${mins}`);
+    const s = await r.json();
+    serverOffset = s.server_time - Date.now() / 1000;
+    NAMES = s.nombres; hop = s.hop;
+    if (!document.getElementById('radio').src) {
+      document.getElementById('radio').src = s.stream;
+      document.getElementById('src').textContent = s.stream;
+      document.getElementById('th').textContent = s.umbral;
+      buildLegend(s.clases);
+    }
+    windows = windows.concat(s.windows);
+    if (s.windows.length) lastId = s.windows[s.windows.length - 1].id;
+    // marcar confirmaciones retroactivas: el servidor confirma ventanas anteriores
+    windows = windows.filter(w => w.t_fin >= s.server_time - mins * 60);
+    refreshConfirmed(s);
+    status(s); now(); stats(s); events(s); draw();
+  } catch (e) {
+    document.getElementById('status').textContent = 'sin conexión con el servidor';
+    document.getElementById('dot').className = 'dot warn';
+  }
+}
+
+// El servidor confirma también ventanas previas; pedimos el estado reciente completo cada 10 s
+let tick = 0;
+function refreshConfirmed(s) {
+  tick++;
+  if (tick % 5 === 0) { fetch(`api/state?since=0&minutes=${document.getElementById('mins').value}`)
+      .then(r => r.json()).then(full => { windows = full.windows; draw(); }); }
+}
+
+function status(s) {
+  const live = s.status === 'en vivo';
+  document.getElementById('status').textContent = s.status + (s.ultimo_error && !live ? ' · ' + s.ultimo_error : '');
+  document.getElementById('dot').className = 'dot ' + (live ? 'live' : 'warn');
+  document.getElementById('kWin').textContent = s.ventanas.toLocaleString('es-PE');
+  document.getElementById('kEv').textContent = s.stats.reduce((a, b) => a + b.veces, 0);
+  document.getElementById('kUp').textContent = Math.floor(s.uptime_s / 60) + ' min';
+  document.getElementById('kMs').textContent = s.proc_ms;
+}
+
+function now() {
+  const w = windows[windows.length - 1];
+  if (!w) return;
+  const c = w.confirmado ? w.clase : (w.clase === 'OTROS' ? 'OTROS' : w.clase);
+  document.getElementById('nowSw').style.background = w.confirmado || w.clase === 'OTROS' ? COLORS[c] : light(COLORS[c], .35);
+  document.getElementById('nowCls').textContent = label(w.clase) + (w.clase !== 'OTROS' && !w.confirmado ? ' (sin confirmar)' : '');
+  document.getElementById('nowBar').style.width = (w.prob * 100) + '%';
+  document.getElementById('nowTop').textContent = 'Top 3: ' + w.top3.map(([c, p]) => `${label(c)} ${(p * 100).toFixed(0)} %`).join(' · ');
+}
+
+function buildLegend(clases) {
+  document.getElementById('legend').innerHTML = clases.map(c =>
+    `<span><i style="background:${COLORS[c]}"></i>${label(c)}</span>`).join('') +
+    `<span><i style="background:${light('#1f77b4', .35)}"></i>slogan probable sin confirmar</span>`;
+}
+
+const cv = document.getElementById('tl'), tip = document.getElementById('tip');
+function draw() {
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+  const mins = +document.getElementById('mins').value, tNow = Date.now() / 1000 + serverOffset, t0 = tNow - mins * 60;
+  const x = t => (t - t0) / (tNow - t0) * W, top = 8, h = H - 36;
+  g.fillStyle = '#f9fafb'; g.fillRect(0, top, W, h);
+  for (const w of windows) {
+    const a = x(w.t_fin - hop), b = x(w.t_fin);
+    if (b < 0) continue;
+    let col = COLORS.OTROS;
+    if (w.clase !== 'OTROS') col = w.confirmado ? COLORS[w.clase] : light(COLORS[w.clase], .35);
+    g.fillStyle = col; g.fillRect(a, top, Math.max(1, b - a + 0.5), h);
+  }
+  g.fillStyle = '#667085'; g.font = '11px system-ui'; g.textAlign = 'center';
+  const step = mins <= 10 ? 60 : mins <= 30 ? 300 : 600;
+  for (let t = Math.ceil(t0 / step) * step; t <= tNow; t += step) {
+    const xx = x(t); g.fillRect(xx, top + h, 1, 5);
+    g.fillText(hhmmss(t).slice(0, 5), xx, H - 8);
+  }
+}
+cv.addEventListener('mousemove', e => {
+  const r = cv.getBoundingClientRect(), mins = +document.getElementById('mins').value;
+  const tNow = Date.now() / 1000 + serverOffset, t = tNow - mins * 60 + (e.clientX - r.left) / r.width * mins * 60;
+  const w = windows.find(w => t >= w.t_fin - hop && t < w.t_fin);
+  if (!w) { tip.style.display = 'none'; return; }
+  tip.innerHTML = `${hhmmss(w.t_inicio)}–${hhmmss(w.t_fin)} · <b>${label(w.clase)}</b> ${(w.prob * 100).toFixed(0)} %` +
+                  (w.clase !== 'OTROS' ? (w.confirmado ? ' · confirmado' : ' · sin confirmar') : '');
+  tip.style.display = 'block'; tip.style.left = (e.clientX + 12) + 'px'; tip.style.top = (e.clientY + 12) + 'px';
+});
+cv.addEventListener('mouseleave', () => tip.style.display = 'none');
+window.addEventListener('resize', draw);
+document.getElementById('mins').addEventListener('change', () => { windows = []; lastId = 0; poll(); });
+
+function stats(s) {
+  const st = s.stats;
+  document.querySelector('#stats tbody').innerHTML = st.map(x =>
+    `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${COLORS[x.clase]};margin-right:6px"></i>${x.clase} ${x.slogan}</td>
+     <td class="num">${x.veces}</td><td class="num">${fmtT(x.tiempo_s)}</td></tr>`).join('');
+  const labels = st.map(x => `${x.clase} ${x.slogan}`);
+  if (!chart) {
+    chart = new Chart(document.getElementById('chart'), {
+      type: 'bar',
+      data: { labels, datasets: [
+        { label: 'Tiempo acumulado (s)', data: [], backgroundColor: st.map(x => COLORS[x.clase]), xAxisID: 'x' },
+        { label: 'Veces', data: [], backgroundColor: st.map(x => light(COLORS[x.clase], .35)),
+          borderColor: st.map(x => COLORS[x.clase]), borderWidth: 1, xAxisID: 'x2' } ] },
+      options: { indexAxis: 'y', maintainAspectRatio: false, animation: false,
+        scales: { y: { ticks: { autoSkip: false, font: { size: 11 } } },
+                  x: { position: 'bottom', title: { display: true, text: 'Tiempo (s)' }, beginAtZero: true },
+                  x2: { position: 'top', title: { display: true, text: 'Veces' }, beginAtZero: true,
+                        grid: { drawOnChartArea: false }, ticks: { precision: 0 } } },
+        plugins: { legend: { position: 'bottom' } } } });
+  }
+  chart.data.datasets[0].data = st.map(x => x.tiempo_s);
+  chart.data.datasets[1].data = st.map(x => x.veces);
+  chart.update();
+}
+
+function events(s) {
+  document.querySelector('#evs tbody').innerHTML = s.apariciones.map(e =>
+    `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${COLORS[e.clase]};margin-right:6px"></i>${e.clase} ${e.slogan}
+       ${e.en_curso ? '<span class="live-tag">● sonando</span>' : ''}</td>
+     <td>${e.hora_inicio}</td><td>${e.hora_fin.slice(11)}</td><td class="num">${e.duracion_s} s</td>
+     <td class="num">${(e.prob_media * 100).toFixed(0)} %</td><td class="num">${e.ventanas}</td>
+     <td>${e.clip ? `<audio controls preload="none" src="clips/${e.clip}" style="height:28px;width:180px"></audio>` : (e.en_curso ? '' : '—')}</td></tr>`).join('') ||
+    '<tr><td colspan="7" style="color:#667085">Aún no se detectan slogans. Los anuncios suelen ir en las pausas comerciales.</td></tr>';
+}
+
+setInterval(() => { document.getElementById('clock').textContent = hhmmss(Date.now() / 1000 + serverOffset); }, 500);
+setInterval(draw, 1000);
+poll(); setInterval(poll, 2000);
+</script>
+</body>
+</html>
