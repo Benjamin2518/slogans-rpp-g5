@@ -1,7 +1,0 @@
-services:
-  - type: web
-    name: slogans-rpp-g5
-    runtime: docker
-    plan: free
-    healthCheckPath: /health
-    autoDeploy: true

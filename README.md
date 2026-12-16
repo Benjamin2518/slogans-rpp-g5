@@ -1,3 +1,13 @@
+---
+title: Slogans RPP en tiempo real (Grupo 5)
+emoji: 📻
+colorFrom: blue
+colorTo: green
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # Detección de slogans en RPP en tiempo real (Grupo 5)
 
 Examen final de Analítica de Datos (FIIS). Lee el streaming de RPP

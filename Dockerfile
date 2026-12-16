@@ -6,6 +6,6 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 ENV DATA_DIR=/tmp/data NUMBA_CACHE_DIR=/tmp/numba PYTHONUNBUFFERED=1
-EXPOSE 10000
-# Render indica el puerto en $PORT (por defecto 10000)
-CMD ["sh", "-c", "python -m uvicorn web.server:app --host 0.0.0.0 --port ${PORT:-10000}"]
+EXPOSE 7860
+# Hugging Face Spaces atiende en el puerto 7860 (app_port del README)
+CMD ["sh", "-c", "python -m uvicorn web.server:app --host 0.0.0.0 --port ${PORT:-7860}"]
