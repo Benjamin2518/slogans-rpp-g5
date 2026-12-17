@@ -267,7 +267,7 @@ function events(s) {
     textos.forEach((t, i) => { if (r.cells[i].innerHTML !== t) r.cells[i].innerHTML = t; });
     const celda = r.cells[6];
     if (e.clip && !celda.querySelector('audio')) {
-      celda.innerHTML = `<audio controls preload="none" src="clips/${e.clip}" style="height:28px;width:180px"></audio>`;
+      celda.innerHTML = `<audio controls preload="none" src="clips/${e.clip}" data-clip="clips/${e.clip}" style="height:28px;width:180px"></audio>`;
     } else if (!e.clip) {
       const t = e.en_curso ? '' : '—';
       if (celda.textContent !== t || celda.querySelector('audio')) celda.textContent = t;
@@ -278,6 +278,22 @@ function events(s) {
   [...tb.rows].forEach(r => { if (!quedan.has(r)) r.remove(); });
   filas.forEach((r, i) => { if (tb.rows[i] !== r) tb.insertBefore(r, tb.rows[i] || null); });
 }
+
+// Cada clip se descarga completo antes de reproducirse: así el navegador no lo va pidiendo por
+// partes (en algunos navegadores eso lo detenía a los 1–2 s).
+document.querySelector('#evs tbody').addEventListener('play', async ev => {
+  const a = ev.target;
+  if (a.tagName !== 'AUDIO' || a.dataset.listo) return;
+  a.pause();
+  if (a.dataset.cargando) return;
+  a.dataset.cargando = '1';
+  try {
+    const r = await fetch(a.dataset.clip, { cache: 'no-store' });
+    a.src = URL.createObjectURL(await r.blob());
+    a.dataset.listo = '1';
+    await a.play();
+  } finally { delete a.dataset.cargando; }
+}, true);
 
 setInterval(() => { document.getElementById('clock').textContent = hhmmss(Date.now() / 1000 + serverOffset); }, 500);
 setInterval(draw, 1000);

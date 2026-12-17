@@ -274,7 +274,8 @@ def health():
 
 @app.api_route("/", methods=["GET", "HEAD"])
 def index():
-    return FileResponse(Path(__file__).resolve().parent / "index.html")
+    # sin caché: así el navegador siempre carga la última versión de la página
+    return FileResponse(Path(__file__).resolve().parent / "index.html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/state")
