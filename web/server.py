@@ -57,6 +57,7 @@ MAX_WINDOWS = 3600        # en memoria: última hora de ventanas
 CLIPS = DATA / "clips"
 CLIPS.mkdir(exist_ok=True)
 RING_S = 60               # s de audio que se guardan para recortar el clip de cada aparición
+MARGEN_CLIP = 4.0         # s de audio antes y después de la aparición en su clip
 
 
 def find_ffmpeg():
@@ -84,6 +85,7 @@ class Detector:
         self._open = None          # aparición en curso
         self.ring = np.zeros(0, dtype=np.float32)
         self.ring_t_end = 0.0
+        self._pend = []            # apariciones cerradas que esperan el audio posterior de su clip
 
     # ------------------------------------------------------------ persistencia
     def _load_events(self):
@@ -192,7 +194,7 @@ class Detector:
                    "prob_media": round(float(np.mean(ev["_probs"])), 3), "ventanas": len(ev["_probs"])})
 
     def _save_clip(self, ev):
-        a, b = ev["_t_ini"] - 1.0, ev["_t_fin"] + 1.0
+        a, b = ev["_t_ini"] - MARGEN_CLIP, ev["_t_fin"] + MARGEN_CLIP
         i0 = int(len(self.ring) - (self.ring_t_end - a) * SR)
         i1 = int(len(self.ring) - (self.ring_t_end - b) * SR)
         i0, i1 = max(0, i0), min(len(self.ring), i1)
@@ -207,15 +209,20 @@ class Detector:
         if ev:
             row = {k: ev[k] for k in ["clase", "slogan", "hora_inicio", "hora_fin", "duracion_s",
                                       "prob_media", "ventanas"]}
-            row["clip"] = self._save_clip(ev)
+            row["clip"] = ""           # se guarda cuando llegue el audio posterior (ver _maybe_close)
             self.events.append(row)
-            self._append(EV_CSV, row)
+            self._pend.append((ev, row))
         self._open = None
 
     def _maybe_close(self):
         ev = self._open
         if ev and self.windows and self.windows[-1]["t_fin"] - ev["_t_fin"] > GAP_FUSION:
             self._close_event()
+        # clips pendientes: se recortan cuando el anillo ya tiene MARGEN_CLIP s después del final
+        while self._pend and self.ring_t_end >= self._pend[0][0]["_t_fin"] + MARGEN_CLIP:
+            ev, row = self._pend.pop(0)
+            row["clip"] = self._save_clip(ev)
+            self._append(EV_CSV, row)
 
     @staticmethod
     def _fmt(t):
