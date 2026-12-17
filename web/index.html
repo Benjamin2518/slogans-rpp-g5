@@ -244,13 +244,39 @@ function stats(s) {
 }
 
 function events(s) {
-  document.querySelector('#evs tbody').innerHTML = s.apariciones.map(e =>
-    `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${COLORS[e.clase]};margin-right:6px"></i>${e.clase} ${e.slogan}
-       ${e.en_curso ? '<span class="live-tag">● sonando</span>' : ''}</td>
-     <td>${e.hora_inicio}</td><td>${e.hora_fin.slice(11)}</td><td class="num">${e.duracion_s} s</td>
-     <td class="num">${(e.prob_media * 100).toFixed(0)} %</td><td class="num">${e.ventanas}</td>
-     <td>${e.clip ? `<audio controls preload="none" src="clips/${e.clip}" style="height:28px;width:180px"></audio>` : (e.en_curso ? '' : '—')}</td></tr>`).join('') ||
-    '<tr><td colspan="7" style="color:#667085">Aún no se detectan slogans. Los anuncios suelen ir en las pausas comerciales.</td></tr>';
+  // Actualiza la tabla fila por fila sin volver a crear los <audio>: si se redibujara entera
+  // cada 2 s, el clip que se está escuchando se cortaría.
+  const tb = document.querySelector('#evs tbody');
+  if (!s.apariciones.length) {
+    tb.innerHTML = '<tr><td colspan="7" style="color:#667085">Aún no se detectan slogans. Los anuncios suelen ir en las pausas comerciales.</td></tr>';
+    return;
+  }
+  const actuales = new Map([...tb.rows].filter(r => r.dataset.k).map(r => [r.dataset.k, r]));
+  const filas = s.apariciones.map(e => {
+    const k = e.clase + '|' + e.hora_inicio;
+    let r = actuales.get(k);
+    if (!r) {
+      r = document.createElement('tr');
+      r.dataset.k = k;
+      r.innerHTML = '<td></td><td></td><td></td><td class="num"></td><td class="num"></td><td class="num"></td><td></td>';
+    }
+    const info = `<i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${COLORS[e.clase]};margin-right:6px"></i>${e.clase} ${e.slogan}
+       ${e.en_curso ? '<span class="live-tag">● sonando</span>' : ''}`;
+    const textos = [info, e.hora_inicio, e.hora_fin.slice(11), `${e.duracion_s} s`,
+                    `${(e.prob_media * 100).toFixed(0)} %`, `${e.ventanas}`];
+    textos.forEach((t, i) => { if (r.cells[i].innerHTML !== t) r.cells[i].innerHTML = t; });
+    const celda = r.cells[6];
+    if (e.clip && !celda.querySelector('audio')) {
+      celda.innerHTML = `<audio controls preload="none" src="clips/${e.clip}" style="height:28px;width:180px"></audio>`;
+    } else if (!e.clip) {
+      const t = e.en_curso ? '' : '—';
+      if (celda.textContent !== t || celda.querySelector('audio')) celda.textContent = t;
+    }
+    return r;
+  });
+  const quedan = new Set(filas);
+  [...tb.rows].forEach(r => { if (!quedan.has(r)) r.remove(); });
+  filas.forEach((r, i) => { if (tb.rows[i] !== r) tb.insertBefore(r, tb.rows[i] || null); });
 }
 
 setInterval(() => { document.getElementById('clock').textContent = hhmmss(Date.now() / 1000 + serverOffset); }, 500);
